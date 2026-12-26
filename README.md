@@ -52,3 +52,7 @@ Run `python serve.py`, then open <http://127.0.0.1:8767/tests/engine.html>. The 
 ## Status
 
 Early version. The sound engine has tests; the editor does not yet, so expect rough edges.
+
+## License
+
+[MIT](LICENSE)
