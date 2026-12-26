@@ -5,6 +5,7 @@ onmessage = ({ data: m }) => {
   try {
     if (m.op === 'layer') { const l = layers.get(m.layer.id); layers.set(m.layer.id, { p: m.layer, s: l ? l.s : new Map() }); return; }
     if (m.op === 'strokes') { const l = layers.get(m.id); if (m.reset) l.s.clear(); for (const s of m.up || []) l.s.set(s.id, s); for (const d of m.del || []) l.s.delete(d); return; }
+    if (m.op === 'fp') { E.setFootprint(m.name, m.data); return; }
     if (m.op === 'drop') { layers.delete(m.id); return; }
     const out = { job: m.job }, tr = [];
     if (m.op === 'tile') {

@@ -20,13 +20,22 @@ On Windows you can double-click `Spectral Composer.cmd` instead. Close the windo
 
 - **Layers.** Each layer is a recording or a drawing, with its own spectrogram colours, blending, volume, filters and reverb.
 - **Drawing.** Sketch freehand, place spline points, drag straight notes, or fill boxes with noise. Brushes make lines louder, push them around, distort them or erase them.
-- **Sound.** Overtones with drawable levels, breath noise, ensembles of up to 16 players, and presets to start from.
+- **Instruments.** Violin, cello, double bass, string section, flute, oboe, clarinet, bassoon, French horn, pipe organ, choir, piano, harp, glockenspiel, hand chimes and wine glass, all measured from real recordings.
+- **Sound.** Overtones with drawable levels, breath noise, and ensembles of up to 16 players.
 - **Distortion.** Stack wander, jitter, drift, vibrato, random steps, dropouts and slides on pitch, loudness, timing, brightness, breath or panning. Apply them to a layer or to selected lines. The dotted line is what you drew; the solid line is what you hear.
 - **Auto-trace.** Turns a recording into editable spline layers, plus a noise layer for what lies between the notes. The Follow tool traces a single line.
 - **Helpers.** Snap to a key, a beat grid or the brightest nearby line. Smooth, simplify, straighten, tune and harmonise.
 - **Export.** 24-bit WAV and PNG.
 
 Press `?` in the app for all shortcuts. Filters and reverb are heard and exported, but not drawn in the spectrogram.
+
+## Measured instruments
+
+Each instrument is a footprint of real single-note recordings: how loud every overtone is from the attack onwards, how the pitch moves, where the partials really sit, and the noise in between. Notes between the recorded ones are blended, and loud notes use the loud recordings.
+
+Checked against the recordings, the average spectrogram error is 1 to 6 dB for the notes the footprints were built from, and 5 to 9 dB for notes held back from the measurement. For comparison, a soft and a loud take of the same note differ by 4 to 11 dB in the same libraries. Attacks are the least exact part. Note endings are a simple fade, not a measured release.
+
+The scripts are in `tools/footprints/` (they need NumPy and SciPy). Sources and licences are in [CREDITS.md](CREDITS.md).
 
 ## How it works
 
@@ -41,6 +50,7 @@ Workers turn splines and noise into partials. WebGPU sums the oscillators and co
 | `js/core.js` | Project state, undo, tile rendering, files |
 | `js/audio.js` | Playback, mixing and WAV export |
 | `js/trace.js` | Auto-trace |
+| `footprints/` | One measured instrument per file |
 | `js/view.js`, `js/tools.js`, `js/panels.js` | Display, drawing tools, panels |
 
 Projects and imported sounds are saved in `projects/`, exports in `exports/`. Git ignores both. A project placed in `examples/` opens at startup.
@@ -58,3 +68,5 @@ Early version. The sound engine has tests; the editor does not yet, so expect ro
 Free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it, or any part of it, for any noncommercial purpose, as long as you pass on the license and its notice.
 
 **Commercial use** needs a separate agreement. To ask for one, [open an issue](https://github.com/Njenjo/spectral-composer/issues/new).
+
+`footprints/choir.json` is the exception: it is CC BY 4.0. See [CREDITS.md](CREDITS.md).

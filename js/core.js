@@ -13,7 +13,7 @@ export function newLayer(type, p = {}) {
   const n = S.proj ? S.proj.layers.length : 0;
   return { id: uid(), name: type === 'audio' ? 'Audio' : 'Drawing ' + (n + 1), type, color: COLORS[n % COLORS.length], visible: true, opacity: 1, cmap: type === 'audio' ? 'ice' : 'tint', blend: 'screen', floor: -85, ceil: -20, gamma: 1.3, lines: true, lineOp: .9,
     mute: false, solo: false, gain: 0, pan: 0, lowcut: 20, highcut: 20000, reverb: type === 'audio' ? 0 : .15, offset: 0, src: null,
-    voices: 1, detune: 10, spread: .5, decor: .3, harm: { count: 1, tilt: -9, odd: 0, inharm: 0, bars: Array(24).fill(0) }, dyn: 0, breath: 0, width: 60, atk: .04, rel: .15, mess: 1, mods: [], strokes: [], ...p };
+    voices: 1, detune: 10, spread: .5, decor: .3, harm: { count: 1, tilt: -9, odd: 0, inharm: 0, bars: Array(24).fill(0) }, dyn: 0, breath: 0, width: 60, atk: .04, rel: .15, mess: 1, mods: [], fp: null, fpn: 0, life: 1, strokes: [], ...p };
 }
 export const newProject = () => ({ v: 1, name: 'Untitled', dur: 30, layers: [], master: { gain: 0, size: 2.6, damp: .5 }, key: { root: 4, scale: 'minor' }, grid: { bpm: 60, off: 0, div: 1 }, focus: 0 });
 export const layer = (id = S.lid) => S.proj.layers.find(l => l.id === id);
@@ -45,7 +45,10 @@ const all = m => W.forEach(w => w.postMessage(m));
 export function call(m, tr) { let i = 0; for (let k = 1; k < NW; k++) if (load[k] < load[i]) i = k; load[i]++; return new Promise(f => { m.job = ++job; cb.set(job, f); W[i].postMessage(m, tr || []); }); }
 export const workers = NW;
 
-const PK = ['id', 'voices', 'detune', 'spread', 'decor', 'harm', 'dyn', 'breath', 'width', 'atk', 'rel', 'mess', 'mods'];
+const PK = ['id', 'voices', 'detune', 'spread', 'decor', 'harm', 'dyn', 'breath', 'width', 'atk', 'rel', 'mess', 'mods', 'fp', 'fpn', 'life'];
+// Instrument footprints are loaded once, when a layer first needs one.
+export const ranges = {}; const fps = {};
+export const needFp = n => fps[n] ??= fetch(`footprints/${encodeURIComponent(n)}.json`).then(r => { if (!r.ok) throw Error('Missing instrument: ' + n); return r.json(); }).then(data => { const p = data.a.map(a => a.p); ranges[n] = [Math.min(...p), Math.max(...p)]; E.setFootprint(n, data); all({ op: 'fp', name: n, data }); }).catch(e => { delete fps[n]; throw e; });
 export const bufs = new Map(); // decoded audio by source path
 // Call after any change to a layer: works out what changed, tells the workers, marks affected tiles.
 export function touch(L) {
@@ -108,6 +111,7 @@ export async function openProject(p) {
   if (S.proj) S.proj.layers.forEach(l => dropLayer(l.id)); const d = newProject(); S.proj = { ...d, ...p, master: { ...d.master, ...p.master }, grid: { ...d.grid, ...p.grid }, key: { ...d.key, ...p.key } };
   S.proj.layers = p.layers.map(l => { const n = { ...newLayer(l.type), ...l }; n.harm = { ...newLayer('synth').harm, ...l.harm }; return n; });
   for (const l of S.proj.layers) if (l.type === 'audio' && l.src) try { l._buf = await loadBuf(l.src); } catch (e) { toast(e.message, true); }
+  for (const l of S.proj.layers) if (l.fp) try { await needFp(l.fp); } catch (e) { toast(e.message, true); }
   S.lid = (S.proj.layers.find(l => l.type === 'synth') || S.proj.layers[0])?.id; S.sel.clear(); S.pts.clear(); S.loop = null; S.pos = 0; H.past = []; H.future = []; H.now = null;
   S.proj.layers.forEach(touch); commit('open'); S.dirty = false; emit('project'); emit('mix'); emit('fit');
 }

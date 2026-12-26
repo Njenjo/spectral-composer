@@ -105,9 +105,36 @@ export function strokeEval(L, s, voice = 0) {
     o.breath = Math.min(1, Math.max(0, o.breath)); return o;
   };
 }
+/* ---------- footprints: instruments measured from recordings ---------- */
+export const NBN = 27, nbC = b => 28 + 4 * b; // noise bands, a third of an octave each
+const FPS = new Map(), b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+export const hasFootprint = n => FPS.has(n);
+export function setFootprint(name, J) {
+  const T = Float64Array.from(J.t), A = J.a.map(a => {
+    const F = a.F, dec = q => { const u = b64(q), o = new Float32Array(u.length); for (let i = 0; i < u.length; i++) o[i] = u[i] === 255 ? -127 : 12 - u[i] / 1.83; return o; }, H = dec(a.H), N = dec(a.N), C = Float32Array.from(new Int8Array(b64(a.C).buffer)), K = a.K, end = T[F - 1];
+    let f0 = 0; while (f0 < F - 2 && T[f0] < (J.kind === 'sus' ? .35 : 0)) f0++; let f1 = F - 1; if (J.kind !== 'sus') while (f1 > 3 && T[f1] > .4) f1--;
+    const mean = (D, n) => { const m = new Float32Array(n); for (let k = 0; k < n; k++) { let p = 0; for (let i = f0; i <= f1; i++) p += 10 ** (D[k * F + i] / 10); m[k] = 10 * Math.log10(p / (f1 - f0 + 1) + 1e-13); } return m; };
+    let c = 0; for (let i = f0; i < F; i++) c += C[i]; c /= F - f0; for (let i = 0; i < F; i++) C[i] -= c;
+    if (J.blend) for (const [D, n] of [[H, K], [N, NBN]]) for (let k = 0; k < n; k++) { const q = D.slice(k * F, k * F + F); for (let i = f0; i < F; i++) { let p = 0, w = 0; for (let j = Math.max(f0, i - 5); j <= Math.min(F - 1, i + 5); j++) { p += 10 ** (q[j] / 10); w++; } D[k * F + i] = 10 * Math.log10(p / w + 1e-13); } } // sections get their beating from the players
+    const sl = (D, n) => { const o = new Float32Array(n), a0 = Math.floor(F * .6), dt = end - T[a0]; for (let k = 0; k < n; k++) o[k] = Math.min(-1.5, Math.max(-60, (D[k * F + F - 1] - D[k * F + a0]) / Math.max(.05, dt))); return o; };
+    return { p: a.p, l: a.l, F, K, H, N, C, r: a.r, end, loop: Math.max(Math.min(.8, end * .5), end * .35), M: mean(H, K), MN: mean(N, NBN), sH: J.kind === 'sus' ? null : sl(H, K), sN: J.kind === 'sus' ? null : sl(N, NBN) };
+  }).sort((x, y) => x.p - y.p);
+  FPS.set(name, { kind: J.kind, near: J.kind[0] === 'b', T, L: [A.filter(a => a.l === 0), A.filter(a => a.l === 1)].map((x, i, q) => x.length ? x : q[1 - i]) });
+}
+const nearest = (A, p) => { let b = A[0]; for (const a of A) if (Math.abs(a.p - p) < Math.abs(b.p - p)) b = a; return b; };
+const loudW = a => Math.min(1, Math.max(0, (a + 42) / 24)); // -42 dB plays like the soft recordings, -18 dB like the loud ones
+// Average spectrum the instrument would have at this pitch and loudness, minus the one of the note being used.
+function profile(fp, home, p, a, out, key, n) {
+  out.fill(0); if (fp.near) return; const w = loudW(a);
+  for (let l = 0; l < 2; l++) { const g = l ? w : 1 - w; if (!g) continue; const A = fp.L[l]; let i = 0; while (i < A.length - 2 && A[i + 1].p < p) i++; const x = A[i], y = A[Math.min(A.length - 1, i + 1)], u = y === x ? 0 : Math.min(1, Math.max(0, (p - x.p) / (y.p - x.p))); for (let k = 0; k < n; k++) out[k] += g * ((x[key][k] ?? -88) * (1 - u) + (y[key][k] ?? -88) * u); }
+  const h = home[key]; for (let k = 0; k < n; k++) out[k] = Math.min(18, Math.max(-36, out[k] - h[k]));
+}
+// Position in the recording after t seconds: sustained notes swing back and forth in their steady part, struck ones fade on.
+function fpPos(T, h, t, sus) { let x = 0; if (t > h.end) { if (sus) { const d = h.end - h.loop, q = (t - h.end) % (2 * d); t = q < d ? h.end - q : h.loop + q - d; } else { x = t - h.end; t = h.end; } } t = Math.max(0, t); let a = 0, b = h.F - 1; while (b - a > 1) { const m = (a + b) >> 1; T[m] <= t ? a = m : b = m; } return [a + Math.min(1, (t - T[a]) / (T[b] - T[a] || 1)), x]; }
+
 export function harmonics(L, s) {
   if (s.pure) return [{ k: 1, mul: 1, db: 0, l2: 0 }];
-  const h = L.harm || {}, n = Math.max(1, Math.min(40, h.count | 0 || 1)), out = [];
+  const h = L.harm || {}, n = Math.max(1, Math.min(96, h.count | 0 || 1)), out = [];
   for (let k = 1; k <= n; k++) {
     const l2 = Math.log2(k); let d = (h.tilt ?? -9) * l2 + (h.bars?.[k - 1] ?? 0), odd = h.odd || 0;
     if (k > 1 && odd > 0 && k % 2 === 0) d -= odd * 40; if (odd < 0 && k > 1 && k % 2) d += odd * 40;
@@ -116,41 +143,65 @@ export function harmonics(L, s) {
   return out;
 }
 
+/* ---------- noise shaped by bands: random-phase frames, overlapped ---------- */
+const NFFT = 1024, NHOP = 512, nre = new Float64Array(NFFT), nim = new Float64Array(NFFT); let nW = null, nBin = null;
+function shapedNoise(P, M, m0, s0, l, r, seed) {
+  if (!nW) { nW = Float64Array.from({ length: NFFT }, (_, i) => Math.sin(Math.PI * (i + .5) / NFFT)); nBin = []; for (let k = 1; k < NFFT / 2; k++) { const f = k * SR / NFFT, b = Math.max(0, Math.min(NBN - 1.001, (f2p(f) - 28) / 4)); nBin.push([b | 0, b - (b | 0), SR / NFFT / (f * (2 ** (1 / 6) - 2 ** (-1 / 6)))]); } }
+  for (let m = 0; m < M; m++) for (let c = 0; c < 2; c++) {
+    const p = P[c], o = m * NBN; let s = 0; for (let b = 0; b < NBN; b++) s += p[o + b]; if (s < 1e-12) continue; nre.fill(0); nim.fill(0);
+    let w = h32(seed + c, m0 + m) | 1;
+    for (let k = 1; k < NFFT / 2; k++) { const q = nBin[k - 1], x = p[o + q[0]], y = p[o + q[0] + 1]; w ^= w << 13; w ^= w >>> 17; w ^= w << 5; const u = (w >>> 0) / 4294967296; w ^= w << 13; w ^= w >>> 17; w ^= w << 5; const g = Math.sqrt((x + (y - x) * q[1]) * Math.min(1, q[2]) * -Math.log(u + 1e-9)), a = (w >>> 0) * 1.4629180792671596e-9; nre[k] = g * Math.cos(a); nim[k] = g * Math.sin(a); }
+    fft(nre, nim); const out = c ? r : l, st = (m0 + m) * NHOP - s0; for (let i = Math.max(0, -st); i < NFFT && st + i < out.length; i++) out[st + i] += nre[i] * nW[i];
+  }
+}
+
 /* ---------- splines -> partials + noise ---------- */
 let cap = 1 << 16, SEG = new Float32Array(cap * 8), FRM = new Uint32Array(cap);
-let sP = new Float64Array(0), sA, sB, sN, sPan, sPh;
-function scratch(n) { if (sP.length < n) { n = n * 1.5 | 0; sP = new Float64Array(n); sA = new Float64Array(n); sB = new Float64Array(n); sN = new Float64Array(n); sPan = new Float64Array(n); sPh = new Float64Array(n); } }
+let sP = new Float64Array(0), sA, sB, sN, sPan, sPh, sU, sX, sL;
+function scratch(n) { if (sP.length < n) { n = n * 1.5 | 0; sP = new Float64Array(n); sA = new Float64Array(n); sB = new Float64Array(n); sN = new Float64Array(n); sPan = new Float64Array(n); sU = new Float64Array(n); sX = new Float64Array(n); sL = new Float64Array(n); sPh = new Float64Array(n); } }
 // s0,s1: sample range, multiples of CTL. Partials are grouped by control frame, 8 floats each:
 // phase(cycles) f0 f1(cycles/sample) a0 a1 gainL gainR phaseR(cycles)
 export function buildPartials(L, strokes, s0, s1) {
   const c0 = s0 / CTL, F = (s1 - s0) / CTL, dt = CTL / SR; let n = 0, nl = null, nr = null;
-  const V = Math.max(1, L.voices | 0 || 1), vg = 1 / Math.sqrt(V);
+  const V = Math.max(1, L.voices | 0 || 1), vg = 1 / Math.sqrt(V), FP = L.fp && FPS.get(L.fp), life = L.life ?? 1, NM0 = Math.floor(s0 / NHOP) - 1, NMF = FP ? Math.ceil((s1 - s0) / NHOP) + 3 : 0, NP = FP && [new Float32Array(NMF * NBN), new Float32Array(NMF * NBN)]; let anyFP = false;
   for (const s of strokes) {
     if (s.mute || s.pts.length < 2) continue;
     const ts = s.pts[0][0], tl = s.pts[s.pts.length - 1][0], atk = Math.max(.004, s.atk ?? L.atk ?? .02), rel = Math.max(.004, s.rel ?? L.rel ?? .05);
     const cs = Math.floor(ts / dt), ce = Math.min(Math.ceil((tl + rel) / dt), c0 + F); if (ce <= c0 || cs >= c0 + F) continue;
-    const sid = strHash(s.id), H = harmonics(L, s), len = ce - cs + 1; scratch(len + 1);
+    const fp = s.pure ? null : FP; let home = null, H = null, BL = 0, AJ = null;
+    if (fp) { let a = -200, p = s.pts[0][1]; for (const q of s.pts) a = Math.max(a, q[2]); a += s.gain || 0; home = nearest(fp.L[loudW(a) >= .5 ? 1 : 0], p); const hu = harmonics(L, s), u = new Map(hu.map(h => [h.k, h])); H = []; for (let k = 1; k <= home.K; k++) { const h = u.get(k); if (h) H.push({ k, mul: home.r ? home.r[k - 1] : k, db: h.db, l2: h.l2 }); } }
+    const sid = strHash(s.id), HH = H || harmonics(L, s), len = ce - cs + 1; scratch(len + 1);
     for (let v = 0; v < (s.pure ? 1 : V); v++) {
       const ev = strokeEval(L, s, v), vs = h32(sid, v), voices = s.pure ? 1 : V, det = voices > 1 ? gauss(vs, 21) * (L.detune || 0) / 100 * .6 : 0;
       const vpan = voices > 1 ? (L.spread || 0) * (2 * (v + .5) / voices - 1) * (h32(sid, 5) & 1 ? 1 : -1) : 0;
+      if (fp && !v) for (let i = 0; i < len; i++) { const q = fpPos(fp.T, home, (cs + i) * dt - ts, fp.kind.endsWith('sus')); sU[i] = q[0]; sX[i] = q[1]; }
       let ph = rnd(vs, 31), fPrev = 0, anyN = false, anyB = false; const from = Math.max(0, c0 - cs);
       for (let i = 0; i < len; i++) {
-        const t = (cs + i) * dt, o = ev(t), f = p2f(o.p + det) / SR; if (i) ph += (f + fPrev) * .5 * CTL; fPrev = f; ph -= Math.floor(ph);
+        const t = (cs + i) * dt, o = ev(t); if (fp) { const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j; o.p += life * (home.C[j] * (1 - g) + home.C[j + 1] * g) / 100; sL[i] = o.a; } const f = p2f(o.p + det) / SR; if (i) ph += (f + fPrev) * .5 * CTL; fPrev = f; ph -= Math.floor(ph);
         sPh[i] = ph; sP[i] = f; if (i > 0) { /* unwrapped increment is implied by f */ }
         let e = 0; if (t > ts) { e = Math.min(1, (t - ts) / atk); e = Math.sin(e * 1.5707963) ** 2; if (t > tl) { const r = Math.max(0, 1 - (t - tl) / rel); e *= r * r * (3 - 2 * r); } }
         sA[i] = o.a > -110 ? db2a(o.a) * e : 0; sN[i] = o.breath; if (o.breath > 0) anyN = true;
         const b = o.bright + (L.dyn || 0) * (o.a + 30) / 10; sB[i] = b; if (b) anyB = true; sPan[i] = o.pan;
       }
       const basePan = (s.pan || 0) + vpan;
-      for (const h of H) {
+      if (fp) { // how the body colours this pitch and loudness, refreshed every few frames along the line (rounded, so every tile agrees)
+        const n8 = (len >> 3) + 2, tmp = new Float32Array(Math.max(home.K, NBN)); BL = home.K; AJ = new Float32Array(n8 * BL); let lk = null; const from8 = from >> 3;
+        for (let q = from8; q < n8; q++) { const i = Math.min(len - 1, q * 8), p = Math.round(f2p(sP[i] * SR) * 40) / 40, a = Math.round(sL[i] * 4) / 4, key = p * 1e4 + a; if (key !== lk) { profile(fp, home, p, a, tmp, 'M', BL); lk = key; } AJ.set(tmp.subarray(0, BL), q * BL); }
+        if (!v) { // recorded noise, collected per band and turned into sound once per frame below
+          anyFP = true; const ng = (L.fpn || 0); let nk = null;
+          for (let m = 0; m < NMF; m++) { const i = Math.round(((NM0 + m + 1) * NHOP) / CTL) - cs; if (i < 0 || i >= len || !sA[i]) continue; const p = Math.round(f2p(sP[i] * SR) * 10) / 10, a = Math.round(sL[i] * 2) / 2, key = p * 1e4 + a; if (key !== nk) { profile(fp, home, p, a, tmp, 'MN', NBN); nk = key; } const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j, th = (Math.max(-1, Math.min(1, basePan + sPan[i])) + 1) * .7853981634, gl = 2 * Math.cos(th) ** 2, gr = 2 * Math.sin(th) ** 2, e2 = sA[i] * sA[i]; for (let b = 0; b < NBN; b++) { const d = home.N[b * home.F + j] * (1 - g) + home.N[b * home.F + j + 1] * g + (sX[i] ? home.sN[b] * sX[i] : 0) + tmp[b] + ng; if (d < -95) continue; const w = e2 * 10 ** (d / 10); NP[0][m * NBN + b] += w * gl; NP[1][m * NBN + b] += w * gr; } }
+        }
+      }
+      const lev = (k, i) => { const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j, o = k * home.F; let d = home.H[o + j] * (1 - g) + home.H[o + j + 1] * g; if (life !== 1 && j > 40) d = home.M[k] + (d - home.M[k]) * life; const q = i >> 3, z = (i & 7) / 8, x = AJ[q * BL + k], y = AJ[(q + 1) * BL + k]; d += x + (y - x) * z + (sX[i] ? home.sH[k] * sX[i] : 0); return d < -92 ? 0 : 10 ** (d / 20); };
+      for (const h of HH) {
         // harmonics keep their own exact phase: integrate again only when the multiplier is not an integer
-        const g0 = db2a(h.db) * vg, h0 = rnd(vs, 40 + h.k), dR = (L.decor || 0) * (rnd(vs, 90 + h.k) - .5), whole = h.mul === h.k; let hp = 0;
+        const g0 = db2a(h.db) * vg, h0 = rnd(vs, 40 + h.k), dR = (L.decor || 0) * (rnd(vs, 90 + h.k) - .5), whole = h.mul === h.k; let hp = 0, l1 = fp ? -1 : 1, li = -1;
         const start = whole ? from : 0;
         for (let i = start; i < len - 1; i++) {
           const f0 = sP[i] * h.mul, f1 = sP[i + 1] * h.mul; let p0;
           if (whole) p0 = sPh[i] * h.k + h0; else { p0 = hp + h0; hp += (f0 + f1) * .5 * CTL; hp -= Math.floor(hp); if (i < from) continue; }
           if (f0 > .46 || f0 < 2e-4) continue;
-          let a0 = sA[i] * g0, a1 = sA[i + 1] * g0;
+          let a0 = sA[i] * g0, a1 = sA[i + 1] * g0; if (fp) { a0 *= li === i ? l1 : lev(h.k - 1, i); l1 = lev(h.k - 1, i + 1); li = i + 1; a1 *= l1; }
           if (anyB && h.l2) { a0 *= db2a(sB[i] * h.l2); a1 *= db2a(sB[i + 1] * h.l2); }
           if (anyN) { a0 *= Math.sqrt(1 - sN[i]); a1 *= Math.sqrt(1 - sN[i + 1]); }
           if (a0 < 3e-6 && a1 < 3e-6) continue;
@@ -159,7 +210,7 @@ export function buildPartials(L, strokes, s0, s1) {
           SEG[j] = p0 - Math.floor(p0); SEG[j + 1] = f0; SEG[j + 2] = f1; SEG[j + 3] = a0; SEG[j + 4] = a1; SEG[j + 5] = Math.cos(th) * 1.41421356; SEG[j + 6] = Math.sin(th) * 1.41421356; SEG[j + 7] = dR;
           FRM[n++] = cs + i - c0;
         }
-        if (anyN && v === 0 && h.k <= 12) { // breath: narrow-band noise riding on the same line
+        if (anyN && v === 0 && h.k <= 12 && !fp) { // breath: narrow-band noise riding on the same line
           nl ??= new Float32Array(s1 - s0); nr ??= new Float32Array(s1 - s0);
           const wid = Math.max(5, s.width ?? L.width ?? 60) / 1200, amp = db2a(h.db) * .70710678, warm = 24;
           let a1 = 0, a2 = 0, b1 = 0, b2 = 0, c1 = 0, c2 = 0, d1 = 0, d2 = 0, q = h32(vs, 700 + h.k), hp2 = 0;
@@ -186,6 +237,7 @@ export function buildPartials(L, strokes, s0, s1) {
       }
     }
   }
+  if (anyFP) { nl ??= new Float32Array(s1 - s0); nr ??= new Float32Array(s1 - s0); shapedNoise(NP, NMF, NM0, s0, nl, nr, h32(strHash(L.id || 'x'), 991)); }
   const idx = new Uint32Array(F + 1); for (let i = 0; i < n; i++) idx[FRM[i] + 1]++; for (let i = 0; i < F; i++) idx[i + 1] += idx[i];
   const pos = idx.slice(), seg = new Float32Array(Math.max(1, n) * 8);
   for (let i = 0; i < n; i++) { const d = pos[FRM[i]]++ * 8, j = i * 8; for (let k = 0; k < 8; k++) seg[d + k] = SEG[j + k]; }
