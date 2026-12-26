@@ -43,6 +43,8 @@ export async function play(from = S.pos) { await ensure(); kill(); clearInterval
 export function stop(end) { if (!P) return; const t = now(); kill(); clearInterval(timer); P = null; S.playing = false; S.pos = end ? 0 : t; emit('transport'); }
 export const toggle = () => P ? stop() : play();
 export function seek(t) { S.pos = clamp(t, 0, S.proj.dur); if (P) play(S.pos); emit('transport'); }
+let au = null; export const hushAudition = () => { if (au) { au.g.gain.setTargetAtTime(0, ctx.currentTime, .01); au.s.stop(ctx.currentTime + .08); au = null; } };
+export async function audition(l, r) { stop(); await ensure(); hushAudition(); const b = ctx.createBuffer(2, l.length, E.SR), s = ctx.createBufferSource(), g = ctx.createGain(); b.copyToChannel(l, 0); b.copyToChannel(r, 1); s.buffer = b; s.connect(g).connect(ctx.destination); s.start(); const me = au = { s, g }; s.onended = () => { if (au === me) au = null; }; } // a short sound outside the project
 let bz = null; export async function beep(p, level = -24) { // hear the pitch under the cursor
   if (!S.o.hear) return; await ensure(); const f = E.p2f(p), c = ctx.currentTime; if (!bz) { const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0; o.connect(g).connect(ctx.destination); o.start(); bz = { o, g }; bz.o.frequency.value = f; } bz.o.frequency.setTargetAtTime(f, c, .012); bz.g.gain.setTargetAtTime(db(Math.min(-14, level + 4)), c, .015);
 }

@@ -1,6 +1,6 @@
 """Local server for Spectral Composer. Serves this folder on 127.0.0.1 and lets the app save projects and exports."""
 import http.server, json, os, re, shutil, subprocess, sys, threading, time, urllib.parse
-ROOT = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('PORT', 8767)); DIRS = {'projects': '.json', 'exports': None}
+ROOT = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('PORT', 8767)); DIRS = {'projects': '.json', 'exports': None, 'instruments': '.json'}
 LIVE = {'n': 0, 'last': None}; LOCK = threading.Lock()   # open app windows, each holding one /api/alive connection
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.mjs': 'text/javascript'}
@@ -14,7 +14,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         if not s.ok_host(): return s.send_error(403)
         if s.path == '/api/list':
             ls = lambda d: sorted((f for f in os.listdir(os.path.join(ROOT, d)) if f.endswith('.json')), key=str.lower) if os.path.isdir(os.path.join(ROOT, d)) else []
-            return s.send_json({'projects': ls('projects'), 'examples': ls('examples')})
+            def about(f): # an instrument's name, without sending its data
+                try:
+                    with open(os.path.join(ROOT, 'instruments', f), encoding='utf-8') as h: j = json.load(h)
+                    return {'id': f[:-5], 'name': str(j.get('name') or f[:-5]), 'kind': j.get('kind'), 'rel': j.get('rel')}
+                except (OSError, ValueError, AttributeError): return None
+            return s.send_json({'projects': ls('projects'), 'examples': ls('examples'), 'instruments': sorted(filter(None, map(about, ls('instruments'))), key=lambda o: o['name'].lower())})
         if '/.' in urllib.parse.unquote(s.path): return s.send_error(404)   # never serve .git or .profile
         if s.path == '/api/alive':
             with LOCK: LIVE['n'] += 1; LIVE['last'] = time.time()
@@ -29,7 +34,12 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_POST(s):
         # the custom header cannot be sent cross-site without a CORS preflight, which this server never grants
         if not s.ok_host() or s.headers.get('X-Spectral') != '1': return s.send_error(403)
-        m = re.fullmatch(r'/api/save/(projects|exports)/([^/]+)', urllib.parse.unquote(s.path)); n = int(s.headers.get('Content-Length', 0))
+        m = re.fullmatch(r'/api/delete/instruments/(my-[a-z0-9-]{1,60}\.json)', s.path)
+        if m:
+            try: os.remove(os.path.join(ROOT, 'instruments', m[1])); return s.send_json({})
+            except FileNotFoundError: return s.send_json({})
+            except OSError: return s.send_error(500)
+        m = re.fullmatch(r'/api/save/(projects|exports|instruments)/([^/]+)', urllib.parse.unquote(s.path)); n = int(s.headers.get('Content-Length', 0))
         if not m or not re.fullmatch(r'(?!\.)[^<>:"/\\|?*\x00-\x1f]{1,120}\.(json|wav|png|mp3|flac|ogg|m4a)', m[2]) or n > 2_000_000_000: return s.send_error(400)
         p = os.path.join(ROOT, m[1], m[2]); tmp = p + '.part'
         with open(tmp, 'wb') as f:

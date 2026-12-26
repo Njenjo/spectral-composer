@@ -1,4 +1,4 @@
-import * as E from './engine.js';
+import * as E from './engine.js'; import * as M from './measure.js';
 const layers = new Map();
 const f32 = (a, x) => a || new Float32Array(x);
 onmessage = ({ data: m }) => {
@@ -21,6 +21,10 @@ onmessage = ({ data: m }) => {
       }
       out.spec = E.specTile(l, r, m.focus); tr.push(out.spec.buffer); out.l = l.slice(E.MARGIN, E.MARGIN + E.TILE_N); out.r = r.slice(E.MARGIN, E.MARGIN + E.TILE_N); tr.push(out.l.buffer, out.r.buffer);
     } else if (m.op === 'peaks') { const R = E.tracePeaks(m.l, m.r, m.off, m.f0, m.f1, m.o); Object.assign(out, R); tr.push(R.noise.buffer); }
+    else if (m.op === 'track') { Object.assign(out, M.track(m.y, m.a, m.b, m.off)); tr.push(out.P.buffer, out.A.buffer, out.L.buffer); }
+    else if (m.op === 'notes') out.notes = M.findNotes(m.x, m.tr);
+    else if (m.op === 'kind') out.kind = M.kindOf(m.l, m.r, m.p);
+    else if (m.op === 'measure') out.note = M.measure(m.l, m.r, m.p, m.kind, m.loud, m.bg, m.clean);
     else if (m.op === 'link') { out.tracks = E.linkTracks(m.peaks, m.f0, m.o); }
     postMessage(out, tr);
   } catch (e) { postMessage({ job: m.job, err: String(e && e.stack || e) }); }

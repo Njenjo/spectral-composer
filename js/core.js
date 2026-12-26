@@ -48,7 +48,16 @@ export const workers = NW;
 const PK = ['id', 'voices', 'detune', 'spread', 'decor', 'harm', 'dyn', 'breath', 'width', 'atk', 'rel', 'mess', 'mods', 'fp', 'fpn', 'life'];
 // Instrument footprints are loaded once, when a layer first needs one.
 export const ranges = {}; const fps = {};
-export const needFp = n => fps[n] ??= fetch(`footprints/${encodeURIComponent(n)}.json`).then(r => { if (!r.ok) throw Error('Missing instrument: ' + n); return r.json(); }).then(data => { const p = (data.a || data.singers.flatMap(s => s.c)).map(a => a.p); ranges[n] = [Math.min(...p), Math.max(...p)]; E.setFootprint(n, data); all({ op: 'fp', name: n, data }); }).catch(e => { delete fps[n]; throw e; });
+const useFp = (n, data) => { const p = (data.a || data.singers.flatMap(s => s.c)).map(a => a.p); ranges[n] = [Math.min(...p), Math.max(...p)]; E.setFootprint(n, data); all({ op: 'fp', name: n, data }); return data; };
+export const needFp = n => fps[n] ??= fetch(`${n.startsWith('my-') ? 'instruments' : 'footprints'}/${encodeURIComponent(n)}.json`).then(r => { if (!r.ok) throw Error('Missing instrument: ' + n); return r.json(); }).then(data => useFp(n, data)).catch(e => { delete fps[n]; throw e; });
+// Instruments you made: files in instruments/, known by an id that stays the same when they are renamed.
+export let own = []; export async function loadOwn() { try { own = (await (await fetch('/api/list')).json()).instruments || []; } catch { own = []; } }
+export const isInstrument = d => !!d && ['sus', 'struck', 'bell', 'bellsus'].includes(d.kind) && Array.isArray(d.t) && Array.isArray(d.a) && d.a.length > 0 && d.a.every(n => Number.isFinite(n.p) && n.F > 3 && n.F <= d.t.length && n.K > 0 && [n.H, n.N, n.C].every(s => typeof s === 'string'));
+export async function saveOwn(id, data) {
+  id ??= 'my-' + (data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'sound') + '-' + uid().slice(0, 5); await saveFile('instruments', id + '.json', JSON.stringify(data)); fps[id] = Promise.resolve(useFp(id, data)); await loadOwn();
+  for (const L of S.proj?.layers || []) if (L.fp === id) { L._all = (L._all || 0) + 1; touch(L); } return id;
+}
+export async function deleteOwn(id) { const r = await fetch('/api/delete/instruments/' + encodeURIComponent(id + '.json'), { method: 'POST', headers: { 'X-Spectral': '1' } }); if (!r.ok) throw Error('Could not delete it (' + r.status + ')'); delete fps[id]; await loadOwn(); }
 export const bufs = new Map(); // decoded audio by source path
 // Call after any change to a layer: works out what changed, tells the workers, marks affected tiles.
 export function touch(L) {
