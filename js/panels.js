@@ -23,7 +23,7 @@ const plain = { fp: null, fpn: 0, life: 1, detune: 10, spread: .5, decor: .3, br
 // Measured from recordings (see CREDITS.md)
 export const INSTRUMENTS = {
   'Violin': rec('violin', .3), 'Cello': rec('cello', .3), 'Double bass': rec('bass', .5), 'String section': rec('strings', .35, { voices: 6, detune: 14, spread: .7, decor: .6 }), 'Flute': rec('flute', .15), 'Oboe': rec('oboe', .35), 'Clarinet': rec('clarinet', .25), 'Bassoon': rec('bassoon', .12), 'French horn': rec('horn', .15), 'Pipe organ': rec('organ', .45, { decor: .5 }),
-  'Choir, “ah”': rec('choir', .3, { voices: 10, detune: 34, spread: .8, decor: .8, mods: [{ type: 'vibrato', target: 'pitch', amount: 50, rate: 5.6, rough: .6, together: 0, delay: .2, follow: 0 }] }), 'Grand piano': rec('piano', .25, { decor: .4 }), 'Harp': rec('harp', 1.5, { decor: .4 }), 'Glockenspiel': rec('glock', 2.5), 'Hand chimes': rec('chime', 1), 'Wine glass': rec('glass', .6)
+  'Choir, “ah”': rec('choir', .3, { voices: 10, detune: 34, spread: .8, decor: .8, mods: [{ type: 'vibrato', target: 'pitch', amount: 50, rate: 5.6, rough: .6, together: 0, delay: .2, follow: 0 }] }), 'Grand piano': rec('piano', .25, { decor: .4 }), 'Harp': rec('harp', 1.5, { decor: .4 }), 'Guitar': rec('guitar', .25, { decor: .4 }), 'Glockenspiel': rec('glock', 2.5), 'Hand chimes': rec('chime', 1), 'Wine glass': rec('glass', .6)
 };
 export const SOUNDS = {
   'Pure tone': { ...plain, harm: H(1, -9), voices: 1, atk: .04, rel: .15 }, 'Saw wave': { ...plain, harm: H(32, -6), voices: 3, detune: 12, decor: .2, atk: .01, rel: .12 }, 'Hollow square': { ...plain, harm: H(31, -6, 1), voices: 1, atk: .01, rel: .1 }, 'Whisper': { ...plain, harm: H(8, -8), voices: 1, breath: 1, width: 300, atk: .06, rel: .2 }

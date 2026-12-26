@@ -19,9 +19,9 @@ try{
  const o={floor:-70,p0:21,p1:128,minLen:.15,tolP:6,tolA:2}, pk=E.tracePeaks(w.l,w.r,0,0,140,o), tr=E.linkTracks(pk.peaks,0,o).sort((a,b)=>b.w-a.w); const c=new E.Curve(tr[0].pts,1,'smooth',0,false);
  ok('trace finds 2 lines',tr.length===2,'n='+tr.length); ok('traced pitch',Math.abs(c.at(1.65)-62)<.05,c.at(1.65).toFixed(3)); ok('traced level',Math.abs(new E.Curve(tr[0].pts,2,'smooth',0,true).at(1.65)+22)<.5);
  // 5 footprints: level, tile joins, brighter when louder
- for(const n of ['violin','piano','choir','clarinet']) E.setFootprint(n,await (await fetch('../footprints/'+n+'.json')).json());
+ for(const n of ['violin','piano','choir','clarinet','guitar']) E.setFootprint(n,await (await fetch('../footprints/'+n+'.json')).json());
  const fl={...base,fp:'violin',harm:{count:96,tilt:0},atk:.004,life:1,fpn:0}, note=(p,a)=>[S('v'+p+a,[[.2,p,a],[7,p,a]])]; const v1=pcm(fl,note(70,-20),1); const lv=20*Math.log10(Math.hypot(rms(cut(v1.l)),rms(cut(v1.r))));ok('violin level near -20 dB',Math.abs(lv+20)<2.5,lv.toFixed(1));
- for(const n of ['violin','piano','choir']){const L={...fl,fp:n,voices:n==='choir'?6:1,detune:20,decor:.5},g=[S('g',[[.2,57,-20],[3,64,-14],[6,60,-30]])],x=pcm(L,g,0),y=pcm(L,g,1);let d=0,m=0;for(let i=0;i<M;i++){d=Math.max(d,Math.abs(x.l[M+E.TILE_N+i]-y.l[M+i]));m=Math.max(m,Math.abs(y.l[M+i]))}ok(n+' glide: tiles agree',d<2e-3&&m>1e-4,'max diff '+d.toExponential(1)+', peak '+m.toFixed(3))}
+ for(const n of ['violin','piano','choir','guitar']){const L={...fl,fp:n,voices:n==='choir'?6:1,detune:20,decor:.5},g=[S('g',[[.2,57,-20],[3,64,-14],[6,60,-30]])],x=pcm(L,g,0),y=pcm(L,g,1);let d=0,m=0;for(let i=0;i<M;i++){d=Math.max(d,Math.abs(x.l[M+E.TILE_N+i]-y.l[M+i]));m=Math.max(m,Math.abs(y.l[M+i]))}ok(n+' glide: tiles agree',d<2e-3&&m>1e-4,'max diff '+d.toExponential(1)+', peak '+m.toFixed(3))}
  const cen=a=>{const q=E.buildPartials({...fl,fp:'clarinet'},note(70,a),0,E.CTL*340);let x=0,y=0;for(let i=q.idx[200];i<q.idx[201];i++){const e=q.seg[i*8+3]**2;x+=e*q.seg[i*8+1];y+=e}return x/y*44100};ok('clarinet is brighter when louder',cen(-15)>cen(-45)*1.05,cen(-45).toFixed(0)+' Hz to '+cen(-15).toFixed(0)+' Hz');
  ok('missing instrument still sounds',rms(cut(pcm({...fl,fp:'nope'},note(70,-20),1).l))>.01);
  // 6 GPU = CPU

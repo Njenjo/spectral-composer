@@ -1,11 +1,11 @@
-"""Download the single notes the footprints are measured from (about 670 MB, into ./notes). See CREDITS.md for sources and licences."""
+"""Download the single notes the footprints are measured from (about 700 MB, into ./notes), or only the instruments named as arguments. See CREDITS.md for sources and licences."""
 import urllib.request,urllib.parse,os,re,sys,json,zipfile,io,concurrent.futures as cf
-REPO={'VSCO-2-CE':'sgossner/VSCO-2-CE','VCSL':'sgossner/VCSL','karoryfer-bigcat.cello':'sfzinstruments/karoryfer-bigcat.cello'}
+REPO={'VSCO-2-CE':'sgossner/VSCO-2-CE','VCSL':'sgossner/VCSL','karoryfer-bigcat.cello':'sfzinstruments/karoryfer-bigcat.cello','shinyguitar':'sfzinstruments/karoryfer.shinyguitar'}
 tree={n:[x['path'] for x in json.load(urllib.request.urlopen(f'https://api.github.com/repos/{r}/git/trees/master?recursive=1'))['tree'] if x['type']=='blob'] for n,r in REPO.items()}
-raw={'VSCO-2-CE':'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/','VCSL':'https://raw.githubusercontent.com/sgossner/VCSL/master/','karoryfer-bigcat.cello':'https://raw.githubusercontent.com/sfzinstruments/karoryfer-bigcat.cello/master/'}
+raw={'VSCO-2-CE':'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/','VCSL':'https://raw.githubusercontent.com/sgossner/VCSL/master/','karoryfer-bigcat.cello':'https://raw.githubusercontent.com/sfzinstruments/karoryfer-bigcat.cello/master/','shinyguitar':'https://raw.githubusercontent.com/sfzinstruments/karoryfer.shinyguitar/master/'}
 PC=dict(C=0,D=2,E=4,F=5,G=7,A=9,B=11)
 def pitch(n):
-    m=re.search(r'(?:^|_)([A-G])(#|b|s)?(-?\d)(?=[_.])',n); return PC[m[1]]+{'#':1,'s':1,'b':-1,None:0}[m[2]]+12*(int(m[3])+1) if m else None
+    m=re.search(r'(?:^|_)([A-Ga-g])(#|b|s)?(-?\d)(?=[_.])',n); return PC[m[1].upper()]+{'#':1,'s':1,'b':-1,None:0}[m[2]]+12*(int(m[3])+1) if m else None
 I=[] # instrument, lib, folder, soft regex, loud regex, octave shift, wanted pitches (sounding), held-out pitches
 def add(inst,lib,folder,soft,loud,octv,want,test):
     fs=[f for f in tree[lib] if f.startswith(folder+'/') and '/' not in f[len(folder)+1:]]
@@ -31,6 +31,7 @@ add('oboe',V,'Woodwinds/Oboe/Vib','v1_','v3_',1,[58,65,70,74,77,86,89],[62,82])
 add('bassoon',V,'Woodwinds/Bassoon/sus','v1_','v2_',1,[34,41,45,48,55,63,69,72],[37,60])
 add('horn',V,'Brass/F Horn/sus','v1_','v3_',1,[36,39,46,50,57,60],[43,53])
 add('harp',V,'Strings/Harp',None,'_m?f\\.|_mp\\.',1,[40,43,47,53,57,60,67,71,77,81,88,95],[50,64,74])
+add('guitar','shinyguitar','Samples/acoustic','_vl2_rr1_','_vl4_rr1_',0,[37,40,42,45,51,54,57,60,66,69,72,78,81,84],[48,63,75])
 P='VCSL'
 add('piano',P,'Chordophones/Zithers/Grand Piano, Steinway B/Sus','vl2_','vl4_',0,[24,30,36,42,48,54,60,66,72,78,84,90,96,102],[40,58,74])
 add('organ',P,'Aerophones/Edge-blown Aerophones/Pipe Organ/Loud',None,'Open',1,[36,42,48,54,60,66,72,78,84,90,96],[45,63,81])
@@ -67,5 +68,6 @@ def choir(part):
                 used.add(q); b=z.read(c[q]); open(f'notes/choir/{role}{lay}_{q}.wav','wb').write(b); out.append(len(b))
     return sum(out)
 if __name__=='__main__':
+    only=set(sys.argv[1:])
     with cf.ThreadPoolExecutor(12) as ex:
-        ch=[ex.submit(choir,p) for p in 'SATB']; r=list(ex.map(get,I)); bad=[x for x in r if isinstance(x,str)]; print(len(r),'files',sum(x for x in r if not isinstance(x,str))//1048576,'MB',bad); print('choir MB',sum(c.result() for c in ch)//1048576)
+        ch=[ex.submit(choir,p) for p in 'SATB' if not only or 'choir' in only]; r=list(ex.map(get,[x for x in I if not only or x[0] in only])); bad=[x for x in r if isinstance(x,str)]; print(len(r),'files',sum(x for x in r if not isinstance(x,str))//1048576,'MB',bad); print('choir MB',sum(c.result() for c in ch)//1048576)

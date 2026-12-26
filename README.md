@@ -20,7 +20,7 @@ On Windows you can double-click `Spectral Composer.cmd` instead. Close the windo
 
 - **Layers.** Each layer is a recording or a drawing, with its own spectrogram colours, blending, volume, filters and reverb.
 - **Drawing.** Sketch freehand, place spline points, drag straight notes, or fill boxes with noise. Brushes make lines louder, push them around, distort them or erase them.
-- **Instruments.** Violin, cello, double bass, string section, flute, oboe, clarinet, bassoon, French horn, pipe organ, choir, piano, harp, glockenspiel, hand chimes and wine glass, all measured from real recordings.
+- **Instruments.** Violin, cello, double bass, string section, flute, oboe, clarinet, bassoon, French horn, pipe organ, choir, piano, harp, guitar, glockenspiel, hand chimes and wine glass, all measured from real recordings.
 - **Sound.** Overtones with drawable levels, breath noise, and ensembles of up to 16 players.
 - **Distortion.** Stack wander, jitter, drift, vibrato, random steps, dropouts and slides on pitch, loudness, timing, brightness, breath or panning. Apply them to a layer or to selected lines. The dotted line is what you drew; the solid line is what you hear.
 - **Auto-trace.** Turns a recording into editable spline layers, plus a noise layer for what lies between the notes. The Follow tool traces a single line.

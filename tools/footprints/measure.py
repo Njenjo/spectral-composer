@@ -4,7 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 from scipy.signal import resample_poly
 SR=44100; NBN=27; nbp=lambda b:28+4*b
 FORCE=dict(choir=0,organ=-12); WIDE=dict(choir=.05,strings_lo=.018,strings_mid=.018,strings_hi=.018)
-KIND=dict(harp='struck',piano='struck',chime='bell',glock='bell',glass='bellsus')
+KIND=dict(harp='struck',piano='struck',guitar='struck',chime='bell',glock='bell',glass='bellsus')
 SUST=np.r_[np.arange(0,.32,.008),np.arange(.32,4.001,.04)]; STR=np.r_[np.arange(0,.32,.008),np.arange(.32,1.2,.04),np.arange(1.2,3,.08),np.arange(3,8.01,.2)]
 def load(p):
     b=open(p,'rb').read(); i=12; f=None
@@ -65,7 +65,9 @@ def measure(a):
     else:
         f0,octv=f0find(x,label,end,force); K=int(min(96 if f0<150 else 64,17500/f0)); ratio=np.arange(1,K+1.); wide=WIDE.get(inst,.012); Nw=int(np.clip(2**np.ceil(np.log2((4.4 if f0>90 else 4)*SR/f0)),512,8192)); cents=np.zeros(len(T))
         if kind=='struck':
-            NL=32768 if f0<300 else 16384; P,_=spec(x,NL//2+3000,NL); f,_=peak(P,f0,f0*.04,NL); f0=f; fk=[f0]; st=f0
+            NL=32768 if f0<300 else 16384; P,_=spec(x,NL//2+3000,NL); f,_=peak(P,f0,f0*.04,NL)
+            if inst=='guitar': f=float(np.median([peak(P,k*f0,k*f0*.03,NL)[0]/k for k in range(2,7)]))   # the attack can hide a low string's fundamental, its overtones are clear
+            f0=f; fk=[f0]; st=f0
             for k in range(2,K+1):
                 g=fk[-1]+st; f,p=peak(P,g,min(.18*f0,g*.02),NL); lo=int((g-.45*f0)*NL/SR); hi=int((g+.45*f0)*NL/SR)+1; med=np.median(P[max(0,lo):hi]) if hi<len(P) else 1
                 if p>med*30 and abs(f-g)<.15*f0: st=.7*st+.3*(f-fk[-1]); fk.append(f)
