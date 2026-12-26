@@ -1,0 +1,8 @@
+# Personal work and recordings stay on your machine
+projects/
+exports/
+examples/
+
+.profile/
+__pycache__/
+*.part

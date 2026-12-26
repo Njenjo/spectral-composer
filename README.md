@@ -1,0 +1,54 @@
+# Spectral Composer
+
+Compose by drawing on a spectrogram. Lines are splines, the splines are the sound, and adjustable noise bends them away from perfection.
+
+It runs locally in your browser. No build step, no dependencies to install, nothing is uploaded.
+
+## Start
+
+You need [Python 3.8+](https://www.python.org/downloads/) and a recent Chrome or Edge.
+
+```
+git clone https://github.com/Njenjo/spectral-composer.git
+cd spectral-composer
+python serve.py --open
+```
+
+On Windows you can double-click `Spectral Composer.cmd` instead. Close the window to stop the app.
+
+## What it does
+
+- **Layers.** Each layer is a recording or a drawing, with its own spectrogram colours, blending, volume, filters and reverb.
+- **Drawing.** Sketch freehand, place spline points, drag straight notes, or fill boxes with noise. Brushes make lines louder, push them around, distort them or erase them.
+- **Sound.** Overtones with drawable levels, breath noise, ensembles of up to 16 players, and presets to start from.
+- **Distortion.** Stack wander, jitter, drift, vibrato, random steps, dropouts and slides on pitch, loudness, timing, brightness, breath or panning. Apply them to a layer or to selected lines. The dotted line is what you drew; the solid line is what you hear.
+- **Auto-trace.** Turns a recording into editable spline layers, plus a noise layer for what lies between the notes. The Follow tool traces a single line.
+- **Helpers.** Snap to a key, a beat grid or the brightest nearby line. Smooth, simplify, straighten, tune and harmonise.
+- **Export.** 24-bit WAV and PNG.
+
+Press `?` in the app for all shortcuts. Filters and reverb are heard and exported, but not drawn in the spectrogram.
+
+## How it works
+
+Workers turn splines and noise into partials. WebGPU sums the oscillators and computes a spectrogram with long windows for low notes and short ones for high notes, and WebGL draws it. Without WebGPU, everything runs on the CPU, more slowly.
+
+| File | Role |
+| --- | --- |
+| `serve.py` | Local server on 127.0.0.1, saves projects and exports |
+| `js/engine.js` | Splines, noise, synthesis, spectrogram, line tracing |
+| `js/gpu.js` | WebGPU version of synthesis and spectrogram |
+| `js/worker.js` | Runs the engine off the main thread |
+| `js/core.js` | Project state, undo, tile rendering, files |
+| `js/audio.js` | Playback, mixing and WAV export |
+| `js/trace.js` | Auto-trace |
+| `js/view.js`, `js/tools.js`, `js/panels.js` | Display, drawing tools, panels |
+
+Projects and imported sounds are saved in `projects/`, exports in `exports/`. Git ignores both. A project placed in `examples/` opens at startup.
+
+## Tests
+
+Run `python serve.py`, then open <http://127.0.0.1:8767/tests/engine.html>. The page checks tuning, levels, tile joins, tracing, and that the GPU and CPU agree.
+
+## Status
+
+Early version. The sound engine has tests; the editor does not yet, so expect rough edges.
