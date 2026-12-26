@@ -55,4 +55,6 @@ Early version. The sound engine has tests; the editor does not yet, so expect ro
 
 ## License
 
-[MIT](LICENSE)
+Free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it, or any part of it, for any noncommercial purpose, as long as you pass on the license and its notice.
+
+**Commercial use** needs a separate agreement. To ask for one, [open an issue](https://github.com/Njenjo/spectral-composer/issues/new).
