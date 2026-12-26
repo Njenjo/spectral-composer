@@ -48,7 +48,7 @@ export const workers = NW;
 const PK = ['id', 'voices', 'detune', 'spread', 'decor', 'harm', 'dyn', 'breath', 'width', 'atk', 'rel', 'mess', 'mods', 'fp', 'fpn', 'life'];
 // Instrument footprints are loaded once, when a layer first needs one.
 export const ranges = {}; const fps = {};
-export const needFp = n => fps[n] ??= fetch(`footprints/${encodeURIComponent(n)}.json`).then(r => { if (!r.ok) throw Error('Missing instrument: ' + n); return r.json(); }).then(data => { const p = data.a.map(a => a.p); ranges[n] = [Math.min(...p), Math.max(...p)]; E.setFootprint(n, data); all({ op: 'fp', name: n, data }); }).catch(e => { delete fps[n]; throw e; });
+export const needFp = n => fps[n] ??= fetch(`footprints/${encodeURIComponent(n)}.json`).then(r => { if (!r.ok) throw Error('Missing instrument: ' + n); return r.json(); }).then(data => { const p = (data.a || data.singers.flatMap(s => s.c)).map(a => a.p); ranges[n] = [Math.min(...p), Math.max(...p)]; E.setFootprint(n, data); all({ op: 'fp', name: n, data }); }).catch(e => { delete fps[n]; throw e; });
 export const bufs = new Map(); // decoded audio by source path
 // Call after any change to a layer: works out what changed, tells the workers, marks affected tiles.
 export function touch(L) {

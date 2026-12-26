@@ -1,5 +1,5 @@
-"""Download the single notes the footprints are measured from (about 700 MB, into ./notes), or only the instruments named as arguments. See CREDITS.md for sources and licences."""
-import urllib.request,urllib.parse,os,re,sys,json,zipfile,io,concurrent.futures as cf
+"""Download the single notes the footprints are measured from (about 700 MB, into ./notes), or only the instruments named as arguments. The choir has its own script, choir.py. See CREDITS.md for sources and licences."""
+import urllib.request,urllib.parse,os,re,sys,json,concurrent.futures as cf
 REPO={'VSCO-2-CE':'sgossner/VSCO-2-CE','VCSL':'sgossner/VCSL','karoryfer-bigcat.cello':'sfzinstruments/karoryfer-bigcat.cello','shinyguitar':'sfzinstruments/karoryfer.shinyguitar'}
 tree={n:[x['path'] for x in json.load(urllib.request.urlopen(f'https://api.github.com/repos/{r}/git/trees/master?recursive=1'))['tree'] if x['type']=='blob'] for n,r in REPO.items()}
 raw={'VSCO-2-CE':'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/','VCSL':'https://raw.githubusercontent.com/sgossner/VCSL/master/','karoryfer-bigcat.cello':'https://raw.githubusercontent.com/sfzinstruments/karoryfer-bigcat.cello/master/','shinyguitar':'https://raw.githubusercontent.com/sfzinstruments/karoryfer.shinyguitar/master/'}
@@ -47,27 +47,6 @@ def get(x):
                 if k==2: return f'FAIL {u} {e}'
         open(f,'wb').write(b)
     return os.path.getsize(f)
-class R(io.RawIOBase):
-    def __init__(s,u): s.u=u; s.p=0; r=urllib.request.urlopen(urllib.request.Request(u,headers={'Range':'bytes=0-0'})); s.u=r.geturl(); s.n=int(r.headers['Content-Range'].split('/')[1])
-    def seekable(s): return True
-    def readable(s): return True
-    def tell(s): return s.p
-    def seek(s,o,w=0): s.p=[o,s.p+o,s.n+o][w]; return s.p
-    def readinto(s,b):
-        e=min(s.n,s.p+len(b))
-        if e<=s.p: return 0
-        d=urllib.request.urlopen(urllib.request.Request(s.u,headers={'Range':f'bytes={s.p}-{e-1}'}),timeout=60).read(); b[:len(d)]=d; s.p+=len(d); return len(d)
-def choir(part):
-    want={'B':([45,48,52],[50]),'T':([55,59],[57]),'A':([62,66],[64]),'S':([70,74,78],[76])}[part]; z=zipfile.ZipFile(io.BufferedReader(R(f'https://github.com/thepok/epic-choir/releases/download/v1.0/epic-choir-v1.0-{part}.zip'),1<<19)); out=[]; os.makedirs('notes/choir',exist_ok=True)
-    for lay,dy in((0,'p'),(1,'f')):
-        c={pitch(os.path.basename(i.filename)):i for i in z.infolist() if f'_ah_{dy}_' in i.filename and i.filename.endswith('.wav')}; used=set()
-        for role,ps in(('t',want[1]),('a',want[0])):
-            for p in ps:
-                q=min(c,key=lambda x:abs(x-p))
-                if q in used: continue
-                used.add(q); b=z.read(c[q]); open(f'notes/choir/{role}{lay}_{q}.wav','wb').write(b); out.append(len(b))
-    return sum(out)
 if __name__=='__main__':
     only=set(sys.argv[1:])
-    with cf.ThreadPoolExecutor(12) as ex:
-        ch=[ex.submit(choir,p) for p in 'SATB' if not only or 'choir' in only]; r=list(ex.map(get,[x for x in I if not only or x[0] in only])); bad=[x for x in r if isinstance(x,str)]; print(len(r),'files',sum(x for x in r if not isinstance(x,str))//1048576,'MB',bad); print('choir MB',sum(c.result() for c in ch)//1048576)
+    with cf.ThreadPoolExecutor(12) as ex: r=list(ex.map(get,[x for x in I if not only or x[0] in only])); bad=[x for x in r if isinstance(x,str)]; print(len(r),'files',sum(x for x in r if not isinstance(x,str))//1048576,'MB',bad)

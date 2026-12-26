@@ -35,7 +35,9 @@ Each instrument is a footprint of real single-note recordings: how loud every ov
 
 Checked against the recordings, the average spectrogram error is 1 to 6 dB for the notes the footprints were built from, and 5 to 9 dB for notes held back from the measurement. For comparison, a soft and a loud take of the same note differ by 4 to 11 dB in the same libraries. Attacks are the least exact part. Note endings are a simple fade, not a measured release.
 
-The scripts are in `tools/footprints/` (they need NumPy and SciPy). Sources and licences are in [CREDITS.md](CREDITS.md).
+The choir is built differently: 20 singers are measured one by one, and every voice on a line is another person, with their own vowel colour, unsteadiness and slight vibrato. They start, stop, tune and balance as unevenly as the singers of a recorded 16-voice choir do. Natural movement at 0 turns that off.
+
+The scripts are in `tools/footprints/` (they need NumPy and SciPy; `choir.py` makes the choir). Sources and licences are in [CREDITS.md](CREDITS.md).
 
 ## How it works
 

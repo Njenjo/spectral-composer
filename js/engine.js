@@ -110,6 +110,10 @@ export const NBN = 27, nbC = b => 28 + 4 * b; // noise bands, a third of an octa
 const FPS = new Map(), b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 export const hasFootprint = n => FPS.has(n);
 export function setFootprint(name, J) {
+  if (J.singers) { FPS.set(name, singers(J)); return; }
+  FPS.set(name, prepare(J));
+}
+function prepare(J) {
   const T = Float64Array.from(J.t), A = J.a.map(a => {
     const F = a.F, dec = q => { const u = b64(q), o = new Float32Array(u.length); for (let i = 0; i < u.length; i++) o[i] = u[i] === 255 ? -127 : 12 - u[i] / 1.83; return o; }, H = dec(a.H), N = dec(a.N), C = Float32Array.from(new Int8Array(b64(a.C).buffer)), K = a.K, end = T[F - 1];
     let f0 = 0; while (f0 < F - 2 && T[f0] < (J.kind === 'sus' ? .35 : 0)) f0++; let f1 = F - 1; if (J.kind !== 'sus') while (f1 > 3 && T[f1] > .4) f1--;
@@ -119,7 +123,22 @@ export function setFootprint(name, J) {
     const sl = (D, n) => { const o = new Float32Array(n), a0 = Math.floor(F * .6), dt = end - T[a0]; for (let k = 0; k < n; k++) o[k] = Math.min(-1.5, Math.max(-60, (D[k * F + F - 1] - D[k * F + a0]) / Math.max(.05, dt))); return o; };
     return { p: a.p, l: a.l, F, K, H, N, C, r: a.r, end, loop: Math.max(Math.min(.8, end * .5), end * .35), M: mean(H, K), MN: mean(N, NBN), sH: J.kind === 'sus' ? null : sl(H, K), sN: J.kind === 'sus' ? null : sl(N, NBN) };
   }).sort((x, y) => x.p - y.p);
-  FPS.set(name, { kind: J.kind, near: J.kind[0] === 'b', T, L: [A.filter(a => a.l === 0), A.filter(a => a.l === 1)].map((x, i, q) => x.length ? x : q[1 - i]) });
+  return { kind: J.kind, near: J.kind[0] === 'b', T, L: [A.filter(a => a.l === 0), A.filter(a => a.l === 1)].map((x, i, q) => x.length ? x : q[1 - i]) };
+}
+// A choir: every singer has long notes (how the voice moves) and vowel colours by pitch, soft and loud.
+function singers(J) {
+  const lev = s => Float32Array.from(b64(s), u => u === 255 ? -127 : 12 - u / 1.83), all = J.singers.map(s => {
+    const f = prepare({ kind: J.kind, t: J.t, a: s.a }), c = s.c.map(c => ({ p: c.p, l: c.l, M: lev(c.M), MN: lev(c.N) })), P = c.map(x => x.p), K = Math.max(...c.map(x => x.M.length));
+    // overtones a high long note lacks but a low note needs move like its highest measured one
+    const homes = f.L[0].map(h => { if (h.K >= K) return h; const H = new Float32Array(K * h.F), M = new Float32Array(K); H.set(h.H); M.set(h.M); for (let k = h.K; k < K; k++) { H.set(h.H.subarray((h.K - 1) * h.F, h.K * h.F), k * h.F); M[k] = h.M[h.K - 1]; } return { ...h, K, H, M }; });
+    return { kind: J.kind, T: f.T, near: false, reach: 50, homes, lo: Math.min(...P), hi: Math.max(...P), L: [c.filter(x => !x.l), c.filter(x => x.l)].map((x, i, q) => x.length ? x : q[1 - i]) };
+  });
+  return { kind: J.kind, T: all[0].T, singers: all };
+}
+// Who sings voice v of a line at pitch p: a different person each time (at least six to choose from), then the same people again with another take.
+function cast(fp, sid, v, p) {
+  const far = s => Math.max(0, s.lo - p, p - s.hi), near = fp.singers.map(far).sort((a, b) => a - b)[Math.min(5, fp.singers.length - 1)], who = fp.singers.map((s, i) => [h32(sid, 300 + i), s]).filter(x => far(x[1]) <= Math.max(1.5, near)).sort((a, b) => a[0] - b[0]);
+  const s = who[v % who.length][1], h = [...s.homes].sort((a, b) => Math.abs(a.p - p) - Math.abs(b.p - p)); return [s, h[Math.floor(v / who.length) % h.length]];
 }
 const nearest = (A, p) => { let b = A[0]; for (const a of A) if (Math.abs(a.p - p) < Math.abs(b.p - p)) b = a; return b; };
 const loudW = a => Math.min(1, Math.max(0, (a + 42) / 24)); // -42 dB plays like the soft recordings, -18 dB like the loud ones
@@ -127,7 +146,7 @@ const loudW = a => Math.min(1, Math.max(0, (a + 42) / 24)); // -42 dB plays like
 function profile(fp, home, p, a, out, key, n) {
   out.fill(0); if (fp.near) return; const w = loudW(a);
   for (let l = 0; l < 2; l++) { const g = l ? w : 1 - w; if (!g) continue; const A = fp.L[l]; let i = 0; while (i < A.length - 2 && A[i + 1].p < p) i++; const x = A[i], y = A[Math.min(A.length - 1, i + 1)], u = y === x ? 0 : Math.min(1, Math.max(0, (p - x.p) / (y.p - x.p))); for (let k = 0; k < n; k++) out[k] += g * ((x[key][k] ?? -88) * (1 - u) + (y[key][k] ?? -88) * u); }
-  const h = home[key]; for (let k = 0; k < n; k++) out[k] = Math.min(18, Math.max(-36, out[k] - h[k]));
+  const h = home[key]; for (let k = 0; k < n; k++) out[k] = Math.min(fp.reach || 18, Math.max(-(fp.reach || 36), out[k] - h[k]));
 }
 // Position in the recording after t seconds: sustained notes swing back and forth in their steady part, struck ones fade on.
 function fpPos(T, h, t, sus) { let x = 0; if (t > h.end) { if (sus) { const d = h.end - h.loop, q = (t - h.end) % (2 * d); t = q < d ? h.end - q : h.loop + q - d; } else { x = t - h.end; t = h.end; } } t = Math.max(0, t); let a = 0, b = h.F - 1; while (b - a > 1) { const m = (a + b) >> 1; T[m] <= t ? a = m : b = m; } return [a + Math.min(1, (t - T[a]) / (T[b] - T[a] || 1)), x]; }
@@ -168,28 +187,32 @@ export function buildPartials(L, strokes, s0, s1) {
     if (s.mute || s.pts.length < 2) continue;
     const ts = s.pts[0][0], tl = s.pts[s.pts.length - 1][0], atk = Math.max(.004, s.atk ?? L.atk ?? .02), rel = Math.max(.004, s.rel ?? L.rel ?? .05);
     const cs = Math.floor(ts / dt), ce = Math.min(Math.ceil((tl + rel) / dt), c0 + F); if (ce <= c0 || cs >= c0 + F) continue;
-    const fp = s.pure ? null : FP; let home = null, H = null, BL = 0, AJ = null;
-    if (fp) { let a = -200, p = s.pts[0][1]; for (const q of s.pts) a = Math.max(a, q[2]); a += s.gain || 0; home = nearest(fp.L[loudW(a) >= .5 ? 1 : 0], p); const hu = harmonics(L, s), u = new Map(hu.map(h => [h.k, h])); H = []; for (let k = 1; k <= home.K; k++) { const h = u.get(k); if (h) H.push({ k, mul: home.r ? home.r[k - 1] : k, db: h.db, l2: h.l2 }); } }
-    const sid = strHash(s.id), HH = H || harmonics(L, s), len = ce - cs + 1; scratch(len + 1);
+    let fp = s.pure ? null : FP, home = null, H = null, BL = 0, AJ = null; const choir = fp && fp.singers ? fp : null, line = home => { const u = new Map(harmonics(L, s).map(h => [h.k, h])); H = []; for (let k = 1; k <= home.K; k++) { const h = u.get(k); if (h) H.push({ k, mul: home.r ? home.r[k - 1] : k, db: h.db, l2: h.l2 }); } };
+    if (fp && !choir) { let a = -200, p = s.pts[0][1]; for (const q of s.pts) a = Math.max(a, q[2]); a += s.gain || 0; home = nearest(fp.L[loudW(a) >= .5 ? 1 : 0], p); line(home); }
+    const sid = strHash(s.id), len = ce - cs + 1, ext = len + 8, mid = choir ? s.pts.reduce((x, q) => x + q[1], 0) / s.pts.length : 0; scratch(ext + 1); // ext: the colour is set every 8 frames, so look that far past the end
     for (let v = 0; v < (s.pure ? 1 : V); v++) {
       const ev = strokeEval(L, s, v), vs = h32(sid, v), voices = s.pure ? 1 : V, det = voices > 1 ? gauss(vs, 21) * (L.detune || 0) / 100 * .6 : 0;
       const vpan = voices > 1 ? (L.spread || 0) * (2 * (v + .5) / voices - 1) * (h32(sid, 5) & 1 ? 1 : -1) : 0;
-      if (fp && !v) for (let i = 0; i < len; i++) { const q = fpPos(fp.T, home, (cs + i) * dt - ts, fp.kind.endsWith('sus')); sU[i] = q[0]; sX[i] = q[1]; }
+      // People do not start, stop or balance alike: spreads as measured in a 16-voice choir, scaled by "Natural movement".
+      let t0 = ts, t1 = tl, own = 1;
+      if (choir) { [fp, home] = cast(choir, sid, v, mid); line(home); const z = Math.min(2, life), d = .2 * (tl - ts); t0 += Math.min(.13 * z * rnd(vs, 61), d); t1 -= Math.min(.13 * z * rnd(vs, 62), d); own = db2a(1.8 * Math.min(1, z) * Math.max(-2, Math.min(2, gauss(vs, 63)))); }
+      const HH = H || harmonics(L, s);
+      if (fp && (!v || choir)) for (let i = 0; i < ext; i++) { const q = fpPos(fp.T, home, (cs + i) * dt - t0, fp.kind.endsWith('sus')); sU[i] = q[0]; sX[i] = q[1]; }
       let ph = rnd(vs, 31), fPrev = 0, anyN = false, anyB = false; const from = Math.max(0, c0 - cs);
-      for (let i = 0; i < len; i++) {
+      for (let i = 0; i < ext; i++) {
         const t = (cs + i) * dt, o = ev(t); if (fp) { const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j; o.p += life * (home.C[j] * (1 - g) + home.C[j + 1] * g) / 100; sL[i] = o.a; } const f = p2f(o.p + det) / SR; if (i) ph += (f + fPrev) * .5 * CTL; fPrev = f; ph -= Math.floor(ph);
         sPh[i] = ph; sP[i] = f; if (i > 0) { /* unwrapped increment is implied by f */ }
-        let e = 0; if (t > ts) { e = Math.min(1, (t - ts) / atk); e = Math.sin(e * 1.5707963) ** 2; if (t > tl) { const r = Math.max(0, 1 - (t - tl) / rel); e *= r * r * (3 - 2 * r); } }
+        let e = 0; if (t > t0) { e = Math.min(1, (t - t0) / atk); e = Math.sin(e * 1.5707963) ** 2 * own; if (t > t1) { const r = Math.max(0, 1 - (t - t1) / rel); e *= r * r * (3 - 2 * r); } }
         sA[i] = o.a > -110 ? db2a(o.a) * e : 0; sN[i] = o.breath; if (o.breath > 0) anyN = true;
         const b = o.bright + (L.dyn || 0) * (o.a + 30) / 10; sB[i] = b; if (b) anyB = true; sPan[i] = o.pan;
       }
       const basePan = (s.pan || 0) + vpan;
       if (fp) { // how the body colours this pitch and loudness, refreshed every few frames along the line (rounded, so every tile agrees)
         const n8 = (len >> 3) + 2, tmp = new Float32Array(Math.max(home.K, NBN)); BL = home.K; AJ = new Float32Array(n8 * BL); let lk = null; const from8 = from >> 3;
-        for (let q = from8; q < n8; q++) { const i = Math.min(len - 1, q * 8), p = Math.round(f2p(sP[i] * SR) * 40) / 40, a = Math.round(sL[i] * 4) / 4, key = p * 1e4 + a; if (key !== lk) { profile(fp, home, p, a, tmp, 'M', BL); lk = key; } AJ.set(tmp.subarray(0, BL), q * BL); }
-        if (!v) { // recorded noise, collected per band and turned into sound once per frame below
+        for (let q = from8; q < n8; q++) { const i = Math.min(ext - 1, q * 8), p = Math.round(f2p(sP[i] * SR) * 40) / 40, a = Math.round(sL[i] * 4) / 4, key = p * 1e4 + a; if (key !== lk) { profile(fp, home, p, a, tmp, 'M', BL); lk = key; } AJ.set(tmp.subarray(0, BL), q * BL); }
+        if (!v || choir) { // recorded noise, collected per band and turned into sound once per frame below
           anyFP = true; const ng = (L.fpn || 0); let nk = null;
-          for (let m = 0; m < NMF; m++) { const i = Math.round(((NM0 + m + 1) * NHOP) / CTL) - cs; if (i < 0 || i >= len || !sA[i]) continue; const p = Math.round(f2p(sP[i] * SR) * 10) / 10, a = Math.round(sL[i] * 2) / 2, key = p * 1e4 + a; if (key !== nk) { profile(fp, home, p, a, tmp, 'MN', NBN); nk = key; } const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j, th = (Math.max(-1, Math.min(1, basePan + sPan[i])) + 1) * .7853981634, gl = 2 * Math.cos(th) ** 2, gr = 2 * Math.sin(th) ** 2, e2 = sA[i] * sA[i]; for (let b = 0; b < NBN; b++) { const d = home.N[b * home.F + j] * (1 - g) + home.N[b * home.F + j + 1] * g + (sX[i] ? home.sN[b] * sX[i] : 0) + tmp[b] + ng; if (d < -95) continue; const w = e2 * 10 ** (d / 10); NP[0][m * NBN + b] += w * gl; NP[1][m * NBN + b] += w * gr; } }
+          for (let m = 0; m < NMF; m++) { const i = Math.round(((NM0 + m + 1) * NHOP) / CTL) - cs; if (i < 0 || i >= len || !sA[i]) continue; const p = Math.round(f2p(sP[i] * SR) * 10) / 10, a = Math.round(sL[i] * 2) / 2, key = p * 1e4 + a; if (key !== nk) { profile(fp, home, p, a, tmp, 'MN', NBN); nk = key; } const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j, th = (Math.max(-1, Math.min(1, basePan + sPan[i])) + 1) * .7853981634, gl = 2 * Math.cos(th) ** 2, gr = 2 * Math.sin(th) ** 2, e2 = sA[i] * sA[i] * (choir ? vg * vg : 1); for (let b = 0; b < NBN; b++) { const d = home.N[b * home.F + j] * (1 - g) + home.N[b * home.F + j + 1] * g + (sX[i] ? home.sN[b] * sX[i] : 0) + tmp[b] + ng; if (d < -95) continue; const w = e2 * 10 ** (d / 10); NP[0][m * NBN + b] += w * gl; NP[1][m * NBN + b] += w * gr; } }
         }
       }
       const lev = (k, i) => { const j = Math.min(home.F - 2, sU[i] | 0), g = sU[i] - j, o = k * home.F; let d = home.H[o + j] * (1 - g) + home.H[o + j + 1] * g; if (life !== 1 && j > 40) d = home.M[k] + (d - home.M[k]) * life; const q = i >> 3, z = (i & 7) / 8, x = AJ[q * BL + k], y = AJ[(q + 1) * BL + k]; d += x + (y - x) * z + (sX[i] ? home.sH[k] * sX[i] : 0); return d < -92 ? 0 : 10 ** (d / 20); };

@@ -3,7 +3,7 @@ import numpy as np,os,sys,json,base64,glob,re,struct
 from concurrent.futures import ProcessPoolExecutor
 from scipy.signal import resample_poly
 SR=44100; NBN=27; nbp=lambda b:28+4*b
-FORCE=dict(choir=0,organ=-12); WIDE=dict(choir=.05,strings_lo=.018,strings_mid=.018,strings_hi=.018)
+FORCE=dict(organ=-12); WIDE=dict(strings_lo=.018,strings_mid=.018,strings_hi=.018)
 KIND=dict(harp='struck',piano='struck',guitar='struck',chime='bell',glock='bell',glass='bellsus')
 SUST=np.r_[np.arange(0,.32,.008),np.arange(.32,4.001,.04)]; STR=np.r_[np.arange(0,.32,.008),np.arange(.32,1.2,.04),np.arange(1.2,3,.08),np.arange(3,8.01,.2)]
 def load(p):
