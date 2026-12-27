@@ -1,6 +1,7 @@
 """Local server for Spectral Composer. Serves this folder on 127.0.0.1 and lets the app save projects and exports."""
-import http.server, json, os, re, shutil, subprocess, sys, threading, time, urllib.parse
+import http.client, http.server, json, os, re, shutil, socket, subprocess, sys, threading, time, urllib.parse
 ROOT = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('PORT', 8767)); DIRS = {'projects': '.json', 'exports': None, 'instruments': '.json'}
+APP = 'spectral-composer'   # how a second launch recognises this server
 LIVE = {'n': 0, 'last': None}; LOCK = threading.Lock()   # open app windows, each holding one /api/alive connection
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.mjs': 'text/javascript'}
@@ -19,7 +20,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                     with open(os.path.join(ROOT, 'instruments', f), encoding='utf-8') as h: j = json.load(h)
                     return {'id': f[:-5], 'name': str(j.get('name') or f[:-5]), 'kind': j.get('kind'), 'rel': j.get('rel')}
                 except (OSError, ValueError, AttributeError): return None
-            return s.send_json({'projects': ls('projects'), 'examples': ls('examples'), 'instruments': sorted(filter(None, map(about, ls('instruments'))), key=lambda o: o['name'].lower())})
+            return s.send_json({'app': APP, 'projects': ls('projects'), 'examples': ls('examples'), 'instruments': sorted(filter(None, map(about, ls('instruments'))), key=lambda o: o['name'].lower())})
         if '/.' in urllib.parse.unquote(s.path): return s.send_error(404)   # never serve .git or .profile
         if s.path == '/api/alive':
             with LOCK: LIVE['n'] += 1; LIVE['last'] = time.time()
@@ -49,14 +50,26 @@ class H(http.server.SimpleHTTPRequestHandler):
                 f.write(c); n -= len(c)
         if n: os.remove(tmp); return s.send_error(400)
         os.replace(tmp, p); s.send_json({'path': p})
-class S(http.server.ThreadingHTTPServer): allow_reuse_address = False; daemon_threads = True
+class S(http.server.ThreadingHTTPServer):
+    allow_reuse_address = False; daemon_threads = True
+    def server_bind(s): # on Windows another server could otherwise take over this port while the app is running
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'): s.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+def ours(port): # is it Spectral Composer that answers there, or some other program?
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
+    try: c.request('GET', '/api/list'); r = c.getresponse(); return r.status == 200 and json.loads(r.read(1 << 22)).get('app') == APP
+    except (OSError, ValueError, AttributeError, http.client.HTTPException): return False
+    finally: c.close()
+def start(tries): # (server, port); the server is None if the app already runs on that port. Ports used by other programs are skipped
+    for port in range(PORT, PORT + tries):
+        try: return S(('127.0.0.1', port), H), port
+        except OSError:
+            if tries > 1 and ours(port): return None, port
+    sys.exit(f'Port {PORT} is in use' if tries == 1 else f'Ports {PORT} to {PORT + tries - 1} are all in use by other programs')
 if __name__ == '__main__':
     for d in DIRS: os.makedirs(os.path.join(ROOT, d), exist_ok=True)
-    url = f'http://127.0.0.1:{PORT}/'
-    try: srv = S(('127.0.0.1', PORT), H)
-    except OSError: srv = None   # already running: just open another window
+    srv, PORT = start(20 if '--open' in sys.argv else 1); url = f'http://127.0.0.1:{PORT}/'
     if '--open' not in sys.argv:
-        if not srv: sys.exit(f'Port {PORT} is in use')
         print(url, flush=True); srv.serve_forever()
     exe = next((p for p in (os.path.expandvars(r'%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe'), os.path.expandvars(r'%ProgramFiles%\Microsoft\Edge\Application\msedge.exe'), os.path.expandvars(r'%ProgramFiles%\Google\Chrome\Application\chrome.exe'), shutil.which('chrome') or '') if p and os.path.exists(p)), None)
     if srv: threading.Thread(target=srv.serve_forever, daemon=True).start()
